@@ -1,0 +1,84 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # The ipatool commit this wrapper was written and checked against.
+  IPATOOL_REF: 7631460acbec5f9c45cb36cde95f35e060ea7f91
+
+jobs:
+  macos:
+    name: macOS app + Swift package
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          xcodebuild -version
+          swift --version
+      - run: swift build -c release --product IPAToolApp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IPAToolApp-macos
+          path: .build/release/IPAToolApp
+
+  ios:
+    name: iOS app (jailbreak / TrollStore .ipa)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out ipatool
+        uses: actions/checkout@v4
+        with:
+          repository: majd/ipatool
+          ref: ${{ env.IPATOOL_REF }}
+          path: ipatool-src
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ipatool-src/go.mod
+          cache: false
+
+      - name: Install tools
+        run: brew install ldid cmake xcodegen
+
+      - name: Build ipatool for iOS (upstream script)
+        working-directory: ipatool-src
+        env:
+          VERSION: ${{ env.IPATOOL_REF }}
+        run: ./tools/build-ios.sh "$GITHUB_WORKSPACE/ipatool-ios-arm64"
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build app (unsigned)
+        run: |
+          xcodebuild \
+            -project BeerWrench.xcodeproj -scheme BeerWrench \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP=build/Build/Products/Release-iphoneos/BeerWrench.app
+          mkdir -p Payload && cp -R "$APP" Payload/
+          cp ipatool-ios-arm64 Payload/BeerWrench.app/ipatool
+          chmod +x Payload/BeerWrench.app/ipatool
+          # Re-apply upstream's entitlements to the bundled CLI, and ours to the app binary.
+          ldid -S"ipatool-src/resources/ios-entitlements.plist" Payload/BeerWrench.app/ipatool
+          ldid -S"iOS/BeerWrench.entitlements" Payload/BeerWrench.app/BeerWrench
+          zip -qry BeerWrench.ipa Payload
+          cp BeerWrench.ipa BeerWrench.tipa   # TrollStore's extension
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeerWrench-ios
+          path: |
+            BeerWrench.ipa
+            BeerWrench.tipa
