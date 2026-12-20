@@ -1,0 +1,35 @@
+name: BeerWrench
+options:
+  bundleIdPrefix: dev.beerwrench
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  IPAToolFrontEnd:
+    path: .
+targets:
+  BeerWrench:
+    type: application
+    platform: iOS
+    sources:
+      - path: iOS/Sources
+    dependencies:
+      - package: IPAToolFrontEnd
+        product: IPABrowserUI
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: BeerWrench
+        UILaunchScreen: {}
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.beerwrench.app
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGN_IDENTITY: ""
+        TARGETED_DEVICE_FAMILY: "1,2"
